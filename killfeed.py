@@ -1049,6 +1049,10 @@ def prepare(vod: str, clips, cam, folder: str, progress=None, should_stop=None,
             if key in seen or not (c.vod_start <= tv <= c.vod_end):
                 continue
             seen.add(key)
+            # dos kills en el mismo instante (una bala de Operator que atraviesa a dos): cada una con su
+            # segundo propio, para no confundir a quién mató cada línea (02/12: Yoru y Jett)
+            while (c.group, round(tv, 3)) in victim_of:
+                tv += 0.002
             by_group.setdefault(c.group, []).append((tv, t0 + (tv - c.vod_start)))
             ags = getattr(m, "agents", None) or {}
             victim_of[(c.group, round(tv, 3))] = (k.victim, ags.get(k.victim, ""), weapon_key(m, k))
