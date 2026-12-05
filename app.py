@@ -2107,7 +2107,9 @@ class App(tk.Tk):
             lines.append("Subiendo a Google Drive…")
         self.tg_notify("\n".join(lines), best, os.path.basename(best or "")[:-4] if best else "")
         if auto_up:
-            self.after(3000, lambda: self.drive_upload_last(auto=True))
+            # la carpeta de ESTE directo (si hay más en cola, cuando le toque la subida ya será otro)
+            fold = os.path.dirname(os.path.abspath(path))
+            self.after(3000, lambda f=fold: self.drive_upload_last(auto=True, folder=f))
 
     # ------------------------------------------------------------ vigilar el canal
     def on_watch_toggle(self):
@@ -4390,7 +4392,7 @@ class App(tk.Tk):
         """Sube la carpeta del último vídeo generado a Drive, en <subcarpeta>/<fecha del directo>/."""
         if self.busy:
             if auto:
-                self.after(3000, lambda: self.drive_upload_last(auto=True))
+                self.after(3000, lambda: self.drive_upload_last(auto=True, folder=folder, then=then, many=many))
             return
         proj = {} if folder else self.load_project()
         if not folder:
