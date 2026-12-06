@@ -119,7 +119,7 @@ def _marker_at(core_, pure, yel, xt, lh):
     pcol = pure[:, w0:w1].mean(axis=0) >= 0.5
     best = None
     for a, b in _segs(ycol):
-        if not (0.25 * lh <= b - a <= 1.3 * lh):          # (el de Hush mide ~10 px)
+        if not (0.15 * lh <= b - a <= 1.3 * lh):          # (el de Hush mide ~10 px; con Vyse, ~6)
             continue
         if int(pcol[a:b].sum()) < 3:
             continue
