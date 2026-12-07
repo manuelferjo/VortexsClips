@@ -1629,7 +1629,7 @@ class App(tk.Tk):
                 target = self.vod_start_utc()
             except ValueError:
                 target = None
-        self.set_progress(None, "Descargando partidas de competitivo…")
+        self.set_progress(None, "Descargando partidas de competitivo y Premier…")
         cb = self.progress_cb()
 
         def work():

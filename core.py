@@ -508,11 +508,40 @@ def split_riot_id(riot_id: str) -> tuple[str, str]:
     return name.strip(), tag.strip()
 
 
+MODES = "competitive,premier"       # competitivas y Premier
+
+
+def _when_raw(g) -> float:
+    md = g.get("metadata") or {}
+    try:
+        return _parse_dt(md.get("started_at") or md.get("game_start")).timestamp()
+    except Exception:
+        return 0
+
+
 def fetch_recent_matches(riot_id: str, api_key: str, region: str = "eu",
                          platform: str = "pc", size: int = 10, start: int = 0,
-                         mode: str = "competitive") -> list[dict]:
+                         mode: str = MODES) -> list[dict]:
     """Devuelve la lista de partidas en bruto (formato v4). Con varias cuentas separadas por comas
-    («Vortexs#vrtxs, Sovadin#linup»), junta las de todas, de la más nueva a la más vieja."""
+    («Vortexs#vrtxs, Sovadin#linup»), junta las de todas, de la más nueva a la más vieja. Con varios
+    modos («competitive,premier») junta los de todos."""
+    modes = [m_.strip() for m_ in (mode or "").split(",") if m_.strip()]
+    if len(modes) > 1:
+        allm, seen = [], set()
+        for i, m_ in enumerate(modes):
+            try:
+                got = fetch_recent_matches(riot_id, api_key, region, platform, size, start, m_)
+            except ApiError:
+                if i == 0:
+                    raise
+                continue
+            for g in got:
+                mid = (g.get("metadata") or {}).get("match_id") or (g.get("metadata") or {}).get("matchid")
+                if mid and mid in seen:
+                    continue
+                seen.add(mid)
+                allm.append(g)
+        return sorted(allm, key=_when_raw, reverse=True)
     ids = riot_ids(riot_id)
     if len(ids) > 1:
         allm, seen = [], set()
@@ -545,8 +574,23 @@ def fetch_recent_matches(riot_id: str, api_key: str, region: str = "eu",
 
 
 def fetch_stored_ids(riot_id: str, api_key: str, region: str = "eu", page: int = 1, size: int = 20,
-                     mode: str = "competitive") -> list[tuple[str, datetime]]:
+                     mode: str = MODES) -> list[tuple[str, datetime]]:
     """Ids y fecha de partidas más antiguas (el historial guardado de HenrikDev, que sí pagina)."""
+    modes = [m_.strip() for m_ in (mode or "").split(",") if m_.strip()]
+    if len(modes) > 1:
+        out, seen = [], set()
+        for i, m_ in enumerate(modes):
+            try:
+                got = fetch_stored_ids(riot_id, api_key, region, page, size, m_)
+            except ApiError:
+                if i == 0:
+                    raise
+                continue
+            for mid, dt in got:
+                if mid not in seen:
+                    seen.add(mid)
+                    out.append((mid, dt))
+        return sorted(out, key=lambda x: x[1], reverse=True)
     name, tag = split_riot_id(riot_id)
     path = f"/valorant/v1/stored-matches/{region}/{urllib.parse.quote(name)}/{urllib.parse.quote(tag)}"
     data = _get(path, api_key, {"mode": mode, "page": page, "size": size})
