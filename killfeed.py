@@ -426,7 +426,8 @@ def _match_lines(before, after, src_h: int = 1080, known=(), own_only: bool = Tr
         # una de «antes» que tenía menos de idx líneas encima
         hit = next((k for k, (pi, p0, p1) in enumerate(pool)
                     if k not in used and (k >= nold or (k > last and rank[k] >= idx))
-                    and same_line(pi, p0, p1, after, y0, y1)), None)
+                    and same_line(pi, p0, p1, after, y0, y1)
+                    and (mx is None or k >= nold or _yellow_at(pi, p0, p1, mx, src_h))), None)
         if hit is not None:
             used.add(hit)
             if hit < nold:
@@ -438,6 +439,20 @@ def _match_lines(before, after, src_h: int = 1080, known=(), own_only: bool = Tr
             al.append(ln)
             was.append(w_)
     return al, was
+
+
+def _yellow_at(img, y0, y1, x, src_h: int = 1080) -> bool:
+    """¿Hay amarillo de marcador en esa línea justo donde está el tuyo? Una línea tuya y la de un compañero
+    que mató al MISMO rival (una Clove que se revive, 13/12) tienen la misma parte roja; lo que las
+    distingue es tu marcador amarillo: la de antes no lo tiene ahí."""
+    lh = LINE_H_1080 * src_h / 1080.0
+    band = img[y0:y1]
+    core_ = band[3:-3] if band.shape[0] > 10 else band
+    _t, _r, yel = _masks(core_)
+    a, b = max(0, int(x)), min(core_.shape[1], int(x + 0.5 * lh))
+    if b <= a:
+        return True
+    return float(yel[:, a:b].mean()) >= 0.15
 
 
 def find_new_lines(before, after, src_h: int = 1080, n: int = 1, known=()) -> list:
