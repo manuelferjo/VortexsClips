@@ -4067,6 +4067,22 @@ class App(tk.Tk):
                             # cada partida, a su mejor sitio
                             move(bad, -cur)
                             fixed = {mid: d_ for mid, (_n, d_) in best.items() if d_}
+                            # si ni con el «eco» salen, la sincronización puede estar muy lejos (12/12:
+                            # los datos ponían tus kills cuando en el directo ya estabas muerto): se buscan
+                            # tus líneas hasta 45 s antes y 15 s después y se mueve la partida a donde casen
+                            for mid in bad:
+                                tot_ = pm0.get(mid, [0, 0])[0]
+                                if mid in fixed or best[mid][0] * 2 >= tot_:
+                                    continue
+                                sub("Buscando tus kills en el killfeed para resincronizar una partida…")
+                                try:
+                                    d_w = killfeed.search_shift(vod, clips, mid, stop)
+                                except Exception as e:
+                                    if "Cancelado" in str(e):
+                                        raise
+                                    d_w = None
+                                if d_w:
+                                    fixed[mid] = d_w
                             for mid, d_ in fixed.items():
                                 move({mid}, d_)
                             if fixed:

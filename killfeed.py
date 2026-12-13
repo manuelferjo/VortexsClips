@@ -1005,6 +1005,77 @@ def snap_cuts(clips: list, stats: dict | None, pre: float = 1.2, post: float = 1
     return n
 
 
+def best_shift(events: list, kills: list, lo: float = -45.0, hi: float = 15.0, tol: float = 0.7):
+    """Con los momentos en que entra alguna línea tuya en el killfeed (events) y las horas de tus kills
+    según los datos (kills): el desplazamiento de la partida que mejor los casa. Tu línea entra ~0,3 s
+    antes de la hora de Riot. -> (desplazamiento, kills que casan) o (None, 0)."""
+    if not events or not kills:
+        return None, 0
+    best, best_n = None, 0
+    cands = sorted({round(e + 0.3 - tv, 2) for e in events for tv in kills})
+    for d in cands:
+        if not (lo <= d <= hi):
+            continue
+        n = sum(1 for tv in kills if any(abs(e - (tv + d - 0.3)) <= tol for e in events))
+        if n > best_n or (n == best_n and best is not None and abs(d) < abs(best)):
+            best, best_n = d, n
+    return best, best_n
+
+
+def search_shift(vod: str, clips: list, match_id: str, should_stop=None, lo: float = -45.0,
+                 hi: float = 15.0, fps: int = 5):
+    """Partida muy mal sincronizada (12/12, Haven: los datos ponían tus 3 kills cuando en el directo ya
+    estabas muerto): se buscan TUS líneas en el killfeed hasta `lo` s antes y `hi` s después de lo que
+    dicen los datos y se devuelve cuánto hay que mover la partida (None si no casa con claridad)."""
+    kills = []
+    m = None
+    for c in clips:
+        if c.match.match_id != match_id or c.base is None:
+            continue
+        m = c.match
+        for k in m.kills:
+            if k.round == c.round.index and m.is_mine(k):
+                tv = core.kill_vod_time(m, c.base, k.t_match)
+                if all(abs(tv - x) > 0.01 for x in kills):
+                    kills.append(tv)
+    kills.sort()
+    if len(kills) < 2:
+        return None
+    # ventanas de vídeo a mirar (las kills de una misma ronda, juntas)
+    wins = []
+    for tv in kills:
+        a, b = tv + lo - 1.0, tv + hi + 1.0
+        if wins and a <= wins[-1][1]:
+            wins[-1][1] = max(wins[-1][1], b)
+        else:
+            wins.append([a, b])
+    info = core.probe_vod(vod)
+    H = int(info.get("height") or 1080)
+    events = []
+    gap = max(1, int(round(0.4 * fps)))
+    for a, b in wins:
+        if should_stop and should_stop():
+            raise RuntimeError("Cancelado.")
+        a = max(0.0, a)
+        seq = grab_seq(vod, a, b - a, fps)
+        for i in range(gap, len(seq) - 1):
+            got = find_new_lines(seq[i - gap], seq[i], H, 3, ())
+            if not got:
+                continue
+            # que siga ahí en el fotograma siguiente (no un destello)
+            nxt = find_new_lines(seq[i - gap], seq[i + 1], H, 3, ())
+            if len(nxt) < len(got):
+                continue
+            t = a + i / fps
+            if not events or t - events[-1] > 0.8:
+                events.append(t)
+    d, n = best_shift(events, kills, lo, hi)
+    need = max(2, -(-len(kills) * 6 // 10))       # al menos 2 y el 60 % de tus kills
+    if d is None or n < need or abs(d) < 1.0:
+        return None
+    return d
+
+
 def badly_synced(stats: dict | None) -> list:
     """Partidas en las que casi no aparecen tus líneas donde dicen los datos: la sincronización pudo
     quedarse en el «eco» del cartel o del marcador (~6,75 s de diferencia)."""
