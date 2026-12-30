@@ -4095,6 +4095,18 @@ class App(tk.Tk):
                                     if "Cancelado" in str(e):
                                         raise
                                     d_w = None
+                                if not d_w:
+                                    # (30/12, Haven: ni así; las kills estaban mucho más lejos de lo que
+                                    # decían los datos) se busca hasta 2,5 min a cada lado, pidiendo que
+                                    # casen más kills para no equivocarse
+                                    sub("Buscando tus kills más lejos para resincronizar la partida…")
+                                    try:
+                                        d_w = killfeed.search_shift(vod, clips, mid, stop, lo=-150.0, hi=150.0,
+                                                                    need_frac=0.7)
+                                    except Exception as e:
+                                        if "Cancelado" in str(e):
+                                            raise
+                                        d_w = None
                                 if d_w:
                                     fixed[mid] = d_w
                             for mid, d_ in fixed.items():

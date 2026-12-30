@@ -1087,7 +1087,7 @@ def best_shift(events: list, kills: list, lo: float = -45.0, hi: float = 15.0, t
 
 
 def search_shift(vod: str, clips: list, match_id: str, should_stop=None, lo: float = -45.0,
-                 hi: float = 15.0, fps: int = 5):
+                 hi: float = 15.0, fps: int = 5, need_frac: float = 0.6):
     """Partida muy mal sincronizada (12/12, Haven: los datos ponían tus 3 kills cuando en el directo ya
     estabas muerto): se buscan TUS líneas en el killfeed hasta `lo` s antes y `hi` s después de lo que
     dicen los datos y se devuelve cuánto hay que mover la partida (None si no casa con claridad)."""
@@ -1134,7 +1134,8 @@ def search_shift(vod: str, clips: list, match_id: str, should_stop=None, lo: flo
             if not events or t - events[-1] > 0.8:
                 events.append(t)
     d, n = best_shift(events, kills, lo, hi)
-    need = max(2, -(-len(kills) * 6 // 10))       # al menos 2 y el 60 % de tus kills
+    import math
+    need = max(2 if need_frac <= 0.6 else 3, math.ceil(len(kills) * need_frac))   # al menos 2 (3) y el 60 % (70 %)
     if d is None or n < need or abs(d) < 1.0:
         return None
     return d
