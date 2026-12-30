@@ -612,6 +612,31 @@ def locate(seq, t0, cl, H, known=(), fps=SEQ_FPS, after_t=None):
         boxes = again
     else:
         src_i = best_i
+    # al entrar, tu línea lleva un barrido amarillo brillante unas décimas (con Chamber se nota mucho,
+    # 30/12): de los fotogramas siguientes en que sigue igual, se recorta el que tenga menos amarillo
+    # dentro de la línea (sin contar tu marcador y el marco de tu retrato)
+    lh_ = LINE_H_1080 * H / 1080.0
+
+    def glare(img, bxs):
+        tot = 0.0
+        for b in bxs:
+            x0_, y0_, x1_, y1_ = b[0], b[1], b[2], b[3]
+            a_ = int(x0_ + 1.6 * lh_)
+            if x1_ - a_ < lh_:
+                continue
+            _t, _r, yl = _masks(img[y0_ + 3:y1_ - 3, a_:x1_])
+            tot += float(yl.mean())
+        return tot
+    best_g = glare(seq[src_i], boxes)
+    for j in range(src_i + 1, min(len(seq), best_i + 10)):
+        if best_g < 0.02:
+            break
+        got = new_c(j)
+        if len(got) != len(boxes) or not all(abs(a[1] - b[1]) <= 3 for a, b in zip(got, boxes)):
+            continue
+        g_ = glare(seq[j], got)
+        if g_ < best_g - 0.01:
+            best_g, src_i, boxes = g_, j, got
     found = []
     for (tv, tout), box in zip(cl[n - len(boxes):], boxes):
         appear = None
