@@ -1525,6 +1525,76 @@ def _nframes(c, fr: float) -> int:
     return max(1, int(round((c.vod_end - c.vod_start) * fr)))
 
 
+def _voice_energy(vod_path: str, a: float, b: float, step: float = 0.25):
+    """Energía de voz (300–3400 Hz) del audio entre a y b, por trozos de `step` s. None si falla."""
+    try:
+        import numpy as np
+        f_, t_ = vod_resolve(vod_path, a)
+        r = subprocess.run([find_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-ss", f"{t_:.3f}",
+                            "-t", f"{b - a:.3f}", "-i", f_, "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+                           capture_output=True, **_no_window())
+        x = np.frombuffer(r.stdout, dtype=np.int16).astype(np.float32)
+        n = int(16000 * step)
+        if len(x) < n:
+            return None
+        fr = x[: len(x) // n * n].reshape(-1, n)
+        sp = np.abs(np.fft.rfft(fr * np.hanning(n), axis=1))
+        fq = np.fft.rfftfreq(n, 1 / 16000)
+        band = (fq >= 300) & (fq <= 3400)
+        return sp[:, band].mean(axis=1)
+    except Exception:
+        return None
+
+
+def extend_reactions(vod_path: str, clips: list, max_s: float = 8.0, should_stop=None) -> int:
+    """Si al acabar la jugada sigues hablando o reaccionando, el corte sigue hasta que te callas
+    (como mucho max_s segundos más, y sin pisar el siguiente trozo). Se mira la voz del audio:
+    se compara lo que viene después con cómo sonaba el final de la jugada. -> cortes alargados."""
+    if not clips or max_s <= 0:
+        return 0
+    order = sorted(clips, key=lambda c: c.vod_start)
+    n = 0
+    for i, c in enumerate(order):
+        if should_stop and should_stop():
+            break
+        # solo el último trozo de cada jugada
+        if any(o is not c and o.group == c.group and o.vod_start > c.vod_start for o in order):
+            continue
+        nxt = next((o.vod_start for o in order[i + 1:] if o.vod_start > c.vod_end), None)
+        lim = c.vod_end + max_s
+        if nxt is not None:
+            lim = min(lim, nxt - 0.5)
+        if lim - c.vod_end < 1.0:
+            continue
+        a = max(c.vod_start, c.vod_end - 3.0)
+        e = _voice_energy(vod_path, a, lim)
+        if e is None:
+            continue
+        k0 = int(round((c.vod_end - a) / 0.25))
+        ref = e[:k0]
+        if not len(ref) or k0 >= len(e):
+            continue
+        import numpy as np
+        thr = max(float(np.median(ref)) * 0.6, float(np.percentile(e, 20)) * 1.8)
+        # se sigue mientras haya voz; se para tras 1 s seguido de silencio
+        last_voice, quiet = None, 0
+        for j in range(k0, len(e)):
+            if e[j] >= thr:
+                last_voice, quiet = j, 0
+            else:
+                quiet += 1
+                if quiet >= 4:
+                    break
+        if last_voice is None:
+            continue
+        new_end = a + (last_voice + 1) * 0.25 + 0.5
+        new_end = min(new_end, lim)
+        if new_end > c.vod_end + 0.5:
+            c.vod_end = new_end
+            n += 1
+    return n
+
+
 def snap_clips(clips, fr: float) -> None:
     """Ajusta el final de cada corte para que dure un número exacto de fotogramas: así todo lo que se
     calcula en segundos (subtítulos, killfeed, clips sueltos) cae justo en el fotograma del vídeo montado."""

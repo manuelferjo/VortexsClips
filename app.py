@@ -493,6 +493,7 @@ class App(tk.Tk):
         self.v_subedit = tk.BooleanVar(value=cfg.get("sub_edit", True))
         self.v_singles = tk.BooleanVar(value=cfg.get("singles", True))
         self.v_extras = tk.BooleanVar(value=cfg.get("extras", True))
+        self.v_react = tk.BooleanVar(value=cfg.get("react", True))
         self.v_suboff = tk.StringVar(value=f"{float(cfg.get('sub_offset', 0.0)):.1f}")
         self.v_cutshift = tk.StringVar(value=f"{float(cfg.get('cut_shift', 0.0)):.1f}")
         self.v_kfeed = tk.BooleanVar(value=cfg.get("killfeed_vertical", True))
@@ -680,6 +681,9 @@ class App(tk.Tk):
         ui.Toggle(t_out, text="Resumen de 60 s de cada partida con todas tus kills y compilación de tus mejores "
                               "flechas de Sova (en «Resúmenes»)", variable=self.v_extras).grid(
             row=11, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        ui.Toggle(t_out, text="Si al acabar la jugada sigues hablando o reaccionando, dejar seguir la escena "
+                              "(hasta 8 s más)", variable=self.v_react).grid(
+            row=12, column=0, columnspan=4, sticky="w", pady=(2, 0))
 
         # ---- pestaña Automático
         ttk.Label(t_auto, text="Tu canal de Twitch").grid(row=0, column=0, sticky="w")
@@ -1569,7 +1573,7 @@ class App(tk.Tk):
                          "calib_by_vod": {k: v for k, v in self._calib_by_vod.items() if k and v},
                          "out_dir": self.v_outdir.get(),
                          "auto_process": self.v_auto.get(), "auto_sync": self.v_autosync.get(),
-                         "vertical": self.v_vertical.get(), "singles": self.v_singles.get(), "extras": self.v_extras.get(),
+                         "vertical": self.v_vertical.get(), "singles": self.v_singles.get(), "extras": self.v_extras.get(), "react": self.v_react.get(),
                          "cam": self.cam, "subtitles": self.v_subs.get(), "mode": self.v_mode.get(),
                          "sub_highlight": self.v_subhl.get(), "sub_edit": self.v_subedit.get(),
                          "kill_pre": self.v_kpre.get(), "kill_post": self.v_kpost.get(),
@@ -3971,6 +3975,16 @@ class App(tk.Tk):
                 twitch.check_space(os.path.dirname(os.path.abspath(out)) or ".",
                                    core.estimate_bytes(vod, total_s) * copies, "generar los vídeos")
                 base = os.path.splitext(out)[0]
+                if self.v_react.get():
+                    sub("Mirando si sigues hablando al acabar cada jugada…")
+                    try:
+                        n_r = core.extend_reactions(vod, clips, 8.0, stop)
+                        if n_r:
+                            core.snap_clips(clips, core._fps_of(vod))
+                            cb(None, f"{n_r} jugada(s) siguen un poco más por tu reacción")
+                    except Exception as e:
+                        if "Cancelado" in str(e):
+                            raise
                 words = None
                 if subs:
                     sub("Transcribiendo lo que dices para los subtítulos…")
