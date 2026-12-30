@@ -1,2 +1,2 @@
-VERSION = "1.38.2"
+VERSION = "1.38.3"
 REPO = "manuelferjo/VortexsClips"

@@ -102,6 +102,23 @@ def own_marker(band, src_h: int = 1080):
             tcc = np.flatnonzero(teal.mean(axis=0) > 0.5)
             if len(rc) >= 0.4 * lh and len(tcc) >= 0.4 * lh and np.median(rc) > np.median(tcc):
                 return 0
+        # (y en cualquier sitio de la línea: con algunos agentes, como Waylay, el marcador es una
+        # cuña finísima y el «Me» sale en verde oscuro; lo que sí se ve claro es ese marco amarillo
+        # arriba y abajo de tu retrato, de casi un retrato de ancho; 30/12)
+        def span(row):
+            xs = np.flatnonzero(row)
+            return (xs.min(), xs.max(), len(xs)) if len(xs) else None
+        tops = [s for s in (span(yb[i]) for i in range(0, 3)) if s and s[2] >= 0.6 * lh]
+        bots = [s for s in (span(yb[-i]) for i in range(1, 4)) if s and s[2] >= 0.6 * lh]
+        if tops and bots:
+            t_, b_ = max(tops, key=lambda s: s[2]), max(bots, key=lambda s: s[2])
+            ov = min(t_[1], b_[1]) - max(t_[0], b_[0])
+            if ov >= 0.6 * lh and t_[1] - t_[0] <= 3 * lh:
+                x0 = max(t_[0], b_[0])
+                rc = np.flatnonzero(red.mean(axis=0) > 0.5)
+                rc = rc[rc > x0]
+                if len(rc) >= 0.4 * lh:
+                    return int(x0)
     return None
 
 
@@ -446,13 +463,13 @@ def _yellow_at(img, y0, y1, x, src_h: int = 1080) -> bool:
     que mató al MISMO rival (una Clove que se revive, 13/12) tienen la misma parte roja; lo que las
     distingue es tu marcador amarillo: la de antes no lo tiene ahí."""
     lh = LINE_H_1080 * src_h / 1080.0
-    band = img[y0:y1]
-    core_ = band[3:-3] if band.shape[0] > 10 else band
-    _t, _r, yel = _masks(core_)
-    a, b = max(0, int(x)), min(core_.shape[1], int(x + 0.5 * lh))
+    band = img[max(0, y0 - 2):y1 + 2]
+    _t, _r, yel = _masks(band)
+    a, b = max(0, int(x) - 3), min(band.shape[1], int(x + 0.8 * lh))
     if b <= a:
         return True
-    return float(yel[:, a:b].mean()) >= 0.15
+    # (el marcador de arriba abajo, o solo el marco amarillo de arriba y abajo de tu retrato)
+    return float(yel[:, a:b].mean()) >= 0.08
 
 
 def find_new_lines(before, after, src_h: int = 1080, n: int = 1, known=()) -> list:
