@@ -463,13 +463,20 @@ def _yellow_at(img, y0, y1, x, src_h: int = 1080) -> bool:
     que mató al MISMO rival (una Clove que se revive, 13/12) tienen la misma parte roja; lo que las
     distingue es tu marcador amarillo: la de antes no lo tiene ahí."""
     lh = LINE_H_1080 * src_h / 1080.0
+    # si la de antes ya se reconoce como tuya, vale (el marcador puede salir unos píxeles movido, o
+    # confundirse con un fondo amarillo: 30/12, Bind)
+    try:
+        if own_marker(img[y0:y1], src_h) is not None:
+            return True
+    except Exception:
+        pass
     band = img[max(0, y0 - 2):y1 + 2]
     _t, _r, yel = _masks(band)
-    a, b = max(0, int(x) - 3), min(band.shape[1], int(x + 0.8 * lh))
+    a, b = max(0, int(x - 1.5 * lh)), min(band.shape[1], int(x + 1.5 * lh))
     if b <= a:
         return True
     # (el marcador de arriba abajo, o solo el marco amarillo de arriba y abajo de tu retrato)
-    return float(yel[:, a:b].mean()) >= 0.08
+    return float(yel[:, a:b].mean()) >= 0.05
 
 
 def find_new_lines(before, after, src_h: int = 1080, n: int = 1, known=()) -> list:
