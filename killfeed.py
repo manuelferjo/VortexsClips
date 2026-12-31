@@ -367,14 +367,25 @@ def same_line(img_a, a0, a1, img_b, b0, b1, tol: float = 28.0) -> bool:
     na, nb = _name_mask(img_a, a0, a1), _name_mask(img_b, b0, b1)
     if na and nb:
         # la misma línea tiene su parte roja empezando en el mismo sitio (solo se mueve en vertical)
+        icon = False
         if abs(na[0] - nb[0]) > 10:
-            return False
+            # (salvo un icono rojo y blanco delante del nombre, como el del clon de Phoenix: según el
+            # fotograma la parte roja «empieza» antes o después de él; 30/12)
+            lo_, hi_ = min(na[0], nb[0]), max(na[0], nb[0])
+            if hi_ - lo_ > 2.6 * (a1 - a0):
+                return False
+            im_lo, y_lo = (img_a, (a0, a1)) if na[0] == lo_ else (img_b, (b0, b1))
+            _t, rr, _y = _masks(im_lo[y_lo[0] + 3:y_lo[1] - 3, lo_:hi_])
+            if rr.mean() < 0.3:
+                return False
+            icon = True
         # y lo que hay a la izquierda del nombre es del mismo color: tu kill (verde) no es la línea roja
         # de un enemigo con el mismo nombre (p. ej. la Clove que se revive con su ulti: «X ♥ X»)
-        sa, sb = _left_side(img_a, a0, a1, na[0]), _left_side(img_b, b0, b1, nb[0])
-        if sa and sb and sa != sb:
-            return False
-        x0 = min(na[0], nb[0])
+        if not icon:
+            sa, sb = _left_side(img_a, a0, a1, na[0]), _left_side(img_b, b0, b1, nb[0])
+            if sa and sb and sa != sb:
+                return False
+        x0 = max(na[0], nb[0]) if icon else min(na[0], nb[0])
         # hasta el retrato (el retrato tiene brillos blancos que cambian con el fondo)
         xb = int(w * 0.978 - 1.6 * (a1 - a0))
         if xb - x0 < 20:
